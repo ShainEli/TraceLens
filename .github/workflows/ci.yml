@@ -1,0 +1,120 @@
+# C2：CI 门禁——单机端（平台/采集器/前端/clippy）与 Web 端（Spring/React 统一构建）
+# 终态拆分后路径：单机端位于 tracelens-single/，Web 端位于 tracelens-web/
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  platform-tests:
+    name: 单机平台测试（tracelens-single/src-tauri）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tracelens-single/src-tauri
+      - name: cargo test --workspace
+        working-directory: tracelens-single/src-tauri
+        run: cargo test --workspace --no-fail-fast
+
+  collector-tests:
+    name: 采集工具测试（${{ matrix.os }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tracelens-single/collector
+      - name: cargo test --workspace
+        working-directory: tracelens-single/collector
+        run: cargo test --workspace --no-fail-fast
+
+  frontend-build:
+    name: 单机前端测试与构建（frontend-react）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tracelens-single/frontend-react/package-lock.json
+      - name: 安装依赖
+        working-directory: tracelens-single/frontend-react
+        run: npm ci
+      - name: 前端单元测试
+        working-directory: tracelens-single/frontend-react
+        run: node --test tests/*.test.mjs
+      - name: 生产构建
+        working-directory: tracelens-single/frontend-react
+        run: npm run build
+
+  clippy:
+    name: clippy（警告渐进收紧）
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            tracelens-single/src-tauri
+            tracelens-single/collector
+      - name: clippy src-tauri
+        working-directory: tracelens-single/src-tauri
+        run: cargo clippy --workspace --all-targets
+      - name: clippy collector
+        working-directory: tracelens-single/collector
+        run: cargo clippy --workspace --all-targets
+
+  web-backend-tests:
+    name: Web 后端测试（spring-import）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+          cache-dependency-path: tracelens-web/spring-import/pom.xml
+      - name: mvn test
+        working-directory: tracelens-web/spring-import
+        run: mvn -B test
+
+  web-build:
+    name: Web 前端测试与构建（React 统一构建）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tracelens-web/react-web/package-lock.json
+      - name: 安装依赖
+        working-directory: tracelens-web/react-web
+        run: npm ci
+      - name: 前端单元测试
+        working-directory: tracelens-web/react-web
+        run: node --test tests/*.test.mjs
+      - name: 统一入口生产构建
+        working-directory: tracelens-web/react-web
+        env:
+          TL_UNIFIED: "1"
+        run: npm run build

@@ -1,0 +1,50 @@
+[package]
+name = "tracelens"
+version = "0.1.0"
+description = "TraceLens 溯镜 —— 应急响应离线日志分析平台"
+edition = "2021"
+# src/bin/deep_live.rs 引入第二个 bin 后，Cargo/tauri CLI 需显式指定默认主程序
+default-run = "tracelens"
+
+# W0 workspace 拆分：本包为 Tauri 壳（root package），业务核心在 crates/tracelens-core（零 Tauri 依赖）
+[workspace]
+members = ["crates/tracelens-core", "crates/tracelens-parser"]
+
+[lib]
+name = "tracelens_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+chrono = { version = "0.4", features = ["serde"] }
+log = "0.4"
+anyhow = "1"
+walkdir = "2"
+regex = "1"
+fern = "0.6"
+humantime = "2"
+# 业务核心（解析/入库/查询/统计/研判）——桌面与未来 Web server 共用
+tracelens-core = { path = "crates/tracelens-core" }
+
+[dev-dependencies]
+# 集成测试直接构造 zip 批次包/建内存库校验行数
+rusqlite = { version = "0.32", features = ["bundled"] }
+zip = { version = "2", default-features = false, features = ["deflate", "bzip2"] }
+uuid = { version = "1", features = ["v4"] }
+encoding_rs = "0.8"
+# 自动清理的临时根目录：只在测试构建里编译（与采集器 COL-09 同构）
+tracelens-core = { path = "crates/tracelens-core", features = ["test-util"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

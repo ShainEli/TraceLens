@@ -1,0 +1,21 @@
+{
+  "routes": ["/windows/", "/linux/", "/middleware/", "/database/", "/edr/", "/search/", "/timeline/", "/collaboration/"],
+  "allowedKeys": ["batch", "tab", "mode", "page", "perPage", "q", "ip", "user", "sourceIp", "method", "status", "keyword", "source", "kind", "sourceFile", "eventId", "timeStart", "timeEnd", "timeMode", "modules", "module", "edr", "table", "focus", "anchor", "window", "value", "ioc"],
+  "cases": [
+    {"path": "/windows/", "query": "batch=abc-123&tab=events&ip=10.0.0.8", "valid": true},
+    {"path": "/windows/", "query": "batch=b1", "valid": true},
+    {"path": "/middleware/", "query": "batch=b1&sourceIp=10.0.0.8&status=500", "valid": true},
+    {"path": "/edr/", "query": "batch=b1&edr=dns&q=evil.com", "valid": true},
+    {"path": "/search/", "query": "q=10.0.0.8&modules=windows,edr", "valid": true},
+    {"path": "/timeline/", "query": "ip=10.0.0.8&timeStart=1700000000&timeEnd=1700003600", "valid": true},
+    {"path": "/collaboration/", "query": "tab=trace&module=windows&batch=b1&anchor=1700000000", "valid": true},
+    {"path": "/windows", "query": "batch=b1&tab=statistics", "valid": true},
+    {"path": "/scanner/", "query": "batch=b1", "valid": false},
+    {"path": "/windows/", "query": "batch=b1&evil=1", "valid": false},
+    {"path": "/windows/", "query": "batch=b1&view=5", "valid": false},
+    {"path": "/windows/", "query": "batch=b1&page=abc", "valid": false},
+    {"path": "/windows/", "query": "batch=bad%20id", "valid": false},
+    {"path": "/search/", "query": "batch=b1", "valid": false},
+    {"path": "/windows/", "query": "batch=b1&q=a%00b", "valid": false}
+  ]
+}

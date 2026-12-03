@@ -1,0 +1,28 @@
+[package]
+name = "tl-linux"
+version.workspace = true
+edition.workspace = true
+description = "TL-Collector Linux 端：应急响应日志采集（TLSC v1 输出）"
+
+[[bin]]
+name = "getlogs"
+path = "src/main.rs"
+
+[dependencies]
+tl-core = { path = "../tl-core", features = ["pack"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+regex = "1"
+flate2 = "1"
+walkdir = "2"
+sha2 = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+zip = { version = "2", default-features = false, features = ["deflate"] }
+# 自动清理的临时根目录：只在测试构建里编译
+tl-core = { path = "../tl-core", features = ["test-util"] }

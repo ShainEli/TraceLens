@@ -1,0 +1,37 @@
+# Builds the Linux tracelens-parser CLI that the unified instance runs for every import.
+#
+# Build through build.sh, which stages this context so that only sources are sent:
+#   src-tauri/crates/       tracelens-parser -> tracelens-core
+#   src-tauri/Cargo.lock    pins every version of the parser graph
+#   collector/              TL-Collector workspace; tl-core is a path dependency of the core crate
+#   parser/Cargo.toml       reduced workspace manifest (see that file)
+#
+# The binary is linked against this image's glibc (Debian bookworm), which is older than the
+# Ubuntu base of the JRE runtime image, so no cross-compile or musl toolchain is needed.
+# build.sh tags the builder stage and copies /tracelens-parser out (works with docker and
+# with podman's remote client, where `build --output` is unavailable).
+
+ARG RUST_IMAGE=rust:1-slim-bookworm
+FROM ${RUST_IMAGE} AS builder
+# One connection per download avoids the HTTP/2 multiplexing stalls seen on some egress paths.
+ENV CARGO_NET_RETRY=5 \
+    CARGO_HTTP_MULTIPLEXING=false \
+    CARGO_HTTP_TIMEOUT=120
+# Optional sparse registry mirror, e.g. https://rsproxy.cn/index/ where crates.io is too slow.
+# Empty keeps the official registry. Versions and checksums still come from src-tauri/Cargo.lock.
+ARG CARGO_REGISTRY=
+RUN if [ -n "$CARGO_REGISTRY" ]; then \
+      printf '[source.crates-io]\nreplace-with = "mirror"\n\n[source.mirror]\nregistry = "sparse+%s"\n' \
+        "$CARGO_REGISTRY" > /usr/local/cargo/config.toml; \
+    fi
+WORKDIR /build
+# Only the library crates are staged; parser/Cargo.toml replaces the desktop workspace manifest
+# so the Tauri shell never enters the dependency resolution (see that file).
+COPY src-tauri/crates src-tauri/crates
+COPY src-tauri/Cargo.lock src-tauri/Cargo.lock
+COPY collector collector
+COPY parser/Cargo.toml src-tauri/Cargo.toml
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/build/src-tauri/target \
+    cargo build --release --manifest-path src-tauri/Cargo.toml -p tracelens-parser \
+ && cp src-tauri/target/release/tracelens-parser /tracelens-parser

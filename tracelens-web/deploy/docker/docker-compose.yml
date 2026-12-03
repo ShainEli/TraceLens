@@ -1,0 +1,173 @@
+# TraceLens Web — Docker Compose deployment (four services + one-shot bootstrap).
+#
+#   web       nginx: React static files, /api reverse proxy (SSE and uploads streamed)
+#   app       Spring unified instance (identity, five log modules, workbench, governance,
+#             exports, cross-module, collaboration, all analysis surfaces)
+#   postgres  PostgreSQL 16 (users, batches, events, analysis history)
+#   minio     object storage for uploaded originals and preserved evidence
+#   init      one-shot: seeds note.db (customer/batch_ref) and creates the two buckets
+#
+# All tunables live in .env (copy .env.example). Secrets are never committed.
+# Usage is wrapped by the scripts next to this file: deploy.sh / admin.sh / backup.sh / verify.sh.
+
+name: tracelens
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+# Single source of truth of the unified flag set; mirrors deploy/unified_vm.py UNIFIED_FLAGS.
+x-app-environment: &app-environment
+  SERVER_PORT: "8081"
+  SERVER_FORWARD_HEADERS_STRATEGY: native
+  SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+  SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+  SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+  TL_PILOT_ENABLED: "true"
+  TL_UPLOAD_ENABLED: "true"
+  TL_IMPORT_WORKER_ENABLED: "true"
+  TL_IMPORT_MODULE: ${TL_IMPORT_MODULE:-windows}
+  TL_UNIFIED: "true"
+  TL_UNIFIED_MODULES: ${TL_UNIFIED_MODULES:-windows,linux,middleware,database,edr}
+  TL_WORKBENCH_ENABLED: "true"
+  TL_GOVERNANCE: write
+  TL_GOVERNANCE_DELETE_ENABLED: ${TL_GOVERNANCE_DELETE_ENABLED:-true}
+  TL_EXPORTS: write
+  TL_SUPPLEMENTS_ENABLED: "true"
+  TL_CROSS_PHASE: evidence
+  TL_CROSS_PROFILE: candidate
+  TL_COLLAB_PHASE: reports
+  TL_COLLAB_PROFILE: candidate
+  TL_ANALYSIS_ENABLED: "true"
+  TL_WINDOWS_FUSION: "true"
+  TL_WINDOWS_TIERED: "true"
+  TL_CUSTOMER_ANALYSIS_ENABLED: "true"
+  # Analysis replicas are named A or B (candidate profile) by the application itself.
+  TL_ANALYSIS_PROFILE: candidate
+  TL_ANALYSIS_REPLICA: A
+  TL_CUSTOMER_ANALYSIS_PROFILE: candidate
+  TL_CUSTOMER_ANALYSIS_REPLICA: A
+  # Built-in default model transport. Real models are configured in the settings page and
+  # stored encrypted; this endpoint is only what the process validates at startup.
+  TL_ANALYSIS_MODEL_URL: ${TL_ANALYSIS_MODEL_URL:-http://127.0.0.1:26785/v1/chat/completions}
+  TL_ANALYSIS_MODEL_SECRET: ${TL_ANALYSIS_MODEL_SECRET:-}
+  TL_CUSTOMER_ANALYSIS_MODEL_URL: ${TL_CUSTOMER_ANALYSIS_MODEL_URL:-http://127.0.0.1:26785/v1/chat/completions}
+  TL_CUSTOMER_ANALYSIS_MODEL_SECRET: ${TL_CUSTOMER_ANALYSIS_MODEL_SECRET:-}
+  TL_IMPORT_TOKEN: ${TL_IMPORT_TOKEN}
+  TL_PILOT_JWT_SECRET: ${TL_IMPORT_TOKEN}
+  TL_SETTINGS_KEY: ${TL_SETTINGS_KEY}
+  TL_ACCESS_TTL_MIN: ${TL_ACCESS_TTL_MIN:-120}
+  TL_REFRESH_TTL_DAYS: ${TL_REFRESH_TTL_DAYS:-14}
+  TL_IMPORT_REPLICA: ${TL_IMPORT_REPLICA:-A}
+  TL_IMPORT_WORKERS: ${TL_IMPORT_WORKERS:-2}
+  TL_IMPORT_USER_LIMIT: ${TL_IMPORT_USER_LIMIT:-2}
+  TL_PILOT_DATA: /data/pilot
+  TL_ROOT_DIR: /data/work
+  TL_IMPORT_TEMP: /data/work-cache
+  TL_EXPORT_DATA: /data/exports
+  TL_WORKBENCH_CACHE: /data/work-cache/workbench
+  TL_WORKBENCH_TIMEOUT_SECONDS: ${TL_WORKBENCH_TIMEOUT_SECONDS:-25}
+  TL_WORKBENCH_RESPONSE_MB: ${TL_WORKBENCH_RESPONSE_MB:-32}
+  TL_PARSER_TIMEOUT_SECONDS: ${TL_PARSER_TIMEOUT_SECONDS:-3600}
+  TL_S3_ENDPOINT: http://minio:9000
+  TL_S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+  TL_S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+  TL_S3_BATCH_BUCKET: tl-batch
+  TL_S3_RAW_BUCKET: tl-raw
+  # Upload bodies are spooled under the data volume (java.io.tmpdir), not the container layer.
+  JAVA_TOOL_OPTIONS: ${TL_JAVA_OPTS:--XX:MaxRAMPercentage=60.0 -Djava.io.tmpdir=/data/work-cache/tmp}
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  init:
+    image: ${TL_APP_IMAGE:-tracelens-web-app}:${TL_IMAGE_TAG:-latest}
+    entrypoint: ["java", "-cp", "/opt/tracelens/tools/classes:/opt/tracelens/tools/lib/*", "AdminTool", "init"]
+    environment: *app-environment
+    volumes:
+      - app-data:/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  app:
+    image: ${TL_APP_IMAGE:-tracelens-web-app}:${TL_IMAGE_TAG:-latest}
+    environment: *app-environment
+    volumes:
+      - app-data:/data
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    # Import workers stop taking new tasks first; running imports get up to 30 s to finish.
+    stop_grace_period: 30s
+    # Health checks live here rather than only in the Dockerfiles: podman builds OCI images,
+    # where an image HEALTHCHECK is ignored.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/api/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: ${TL_WEB_IMAGE:-tracelens-web-web}:${TL_IMAGE_TAG:-latest}
+    ports:
+      - "${TL_WEB_BIND:-0.0.0.0}:${TL_WEB_PORT:-8080}:80"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/api/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  pgdata:
+  minio-data:
+  app-data:

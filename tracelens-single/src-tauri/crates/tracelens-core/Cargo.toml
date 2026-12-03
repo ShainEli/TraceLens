@@ -1,0 +1,31 @@
+[package]
+name = "tracelens-core"
+version = "0.1.0"
+description = "TraceLens 业务核心（解析/入库/查询/统计/研判证据/报告）——桌面 app 与 Web server 共用，零 Tauri 依赖"
+edition = "2021"
+
+[features]
+default = []
+# 测试辅助（自动清理的临时根目录）：依赖方只在 dev-dependencies 里启用，生产构建不含
+test-util = []
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "sync"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+reqwest = { version = "0.12", features = ["json", "rustls-tls", "stream"], default-features = false }
+regex = "1"
+chrono = { version = "0.4", features = ["serde"] }
+log = "0.4"
+anyhow = "1"
+walkdir = "2"
+zip = { version = "2", default-features = false, features = ["deflate", "bzip2"] }
+flate2 = "1"
+encoding_rs = "0.8"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+evtx = "0.12.3"
+rust_xlsxwriter = "0.99.1"
+# 采集工具 TLSC 规范共享（schema 单一事实源，仓库根 collector/ workspace）
+tl-core = { path = "../../../collector/crates/tl-core" }

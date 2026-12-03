@@ -1,0 +1,37 @@
+{
+  "name": "tracelens-single-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "max dev",
+    "build": "max build",
+    "typecheck": "max setup && tsc --noEmit --project src/.umi/tsconfig.json"
+  },
+  "dependencies": {
+    "@ant-design/icons": "6.3.4",
+    "@ant-design/pro-components": "3.1.14-2",
+    "@tauri-apps/api": "^2.9.0",
+    "@tauri-apps/plugin-dialog": "^2.8.4",
+    "@umijs/max": "4.7.35",
+    "antd": "6.7.1",
+    "antd-style": "4.1.0",
+    "dayjs": "1.11.23",
+    "dompurify": "^3.5.0",
+    "echarts": "6.1.0",
+    "markdown-it": "^14.3.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.2"
+  },
+  "overrides": {
+    "@umijs/plugins": {
+      "@ant-design/pro-components": "$@ant-design/pro-components"
+    }
+  },
+  "devDependencies": {
+    "typescript": "7.0.2"
+  }
+}

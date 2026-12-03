@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS app_setting (
+    key TEXT PRIMARY KEY,
+    value JSONB NOT NULL DEFAULT '{}',
+    revision BIGINT NOT NULL DEFAULT 0
+);

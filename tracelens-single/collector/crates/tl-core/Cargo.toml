@@ -1,0 +1,23 @@
+[package]
+name = "tl-core"
+version.workspace = true
+edition.workspace = true
+description = "TLSC 采集规范核心库：类型码表 / 时间 / JSONL 分片 / manifest / 并行运行器 / 打包"
+
+[features]
+default = []
+pack = ["dep:zip", "dep:walkdir"]
+# 测试辅助（自动清理的临时根目录）：依赖方只在 dev-dependencies 里启用，生产构建不含
+test-util = []
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+chrono = { workspace = true }
+anyhow = { workspace = true }
+sha2 = { workspace = true }
+zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
+walkdir = { version = "2", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

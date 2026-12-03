@@ -1,0 +1,17 @@
+# Reduced workspace used only by Dockerfile.parser to build the Web parser image: the desktop
+# shell package and its Tauri dependency tree stay out of the resolution (277 crates instead of
+# 457). Versions still come from the repository's src-tauri/Cargo.lock and the release profile
+# matches the desktop build.
+#
+# tracelens-core depends on ../collector/crates/tl-core by relative path, so this file is copied
+# to <context>/src-tauri/Cargo.toml next to the staged collector/ workspace.
+
+[workspace]
+resolver = "2"
+members = ["crates/tracelens-core", "crates/tracelens-parser"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

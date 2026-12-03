@@ -1,0 +1,47 @@
+# Rust / Cargo
+debug/
+target/
+target_test/
+**/*.rs.bk
+
+# 前端
+node_modules/
+dist/
+# W1：Web 版构建产物（vite build:web，随构建再生）
+dist-web/
+# 单机 React 前端构建产物与 Umi 临时生成（随构建再生）
+dist-react/
+**/.umi/
+**/.umi-production/
+
+# Tauri 生成
+src-tauri/gen/schemas/
+
+# IDE / 运行期产物
+.idea
+.vscode
+logs/
+data/
+db/
+
+# 私有分析资产（不随仓库分发）
+/.zcode/
+target_check/
+# Mimosa 安全扫描工作缓存（任意层级）
+**/.mimosa/
+
+# Nuxt UI 插件生成（unplugin 自动声明，随构建再生）
+auto-imports.d.ts
+components.d.ts
+.DS_Store
+/docs/materials/日志/
+/docs/materials/攻击演练环境/
+# 客户现场与第三方素材整目录不入库（日志/攻击演练环境/工具源码 zip 等）
+/docs/materials/
+# ZCode 分享产物
+/.zcode-share/
+/.mimosa/
+/src/.mimosa/
+**/.cache
+**/.umi-root-scratch
+**/.umi-typecheck-scratch

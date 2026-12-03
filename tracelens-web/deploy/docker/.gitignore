@@ -1,0 +1,6 @@
+# Local deployment state and build staging; never commit.
+.env
+.build/
+dist/
+release/tracelens-parser
+backups/

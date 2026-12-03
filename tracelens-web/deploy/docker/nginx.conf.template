@@ -1,0 +1,115 @@
+# TraceLens Web entrance: React static files + /api reverse proxy to the unified instance.
+# Container replacement for deploy/unified_gateway.py. The application enforces
+# authentication and authorization on every request; this file only carries traffic.
+#
+# ${TL_DNS_RESOLVER} is filled by web-entrypoint.sh from the container's own resolver, so the
+# `app` service name is resolved per request and survives application container recreation.
+
+worker_processes auto;
+error_log /dev/stderr warn;
+pid /tmp/nginx.pid;
+
+events {
+    worker_connections 2048;
+}
+
+http {
+    include /etc/nginx/mime.types;
+    default_type application/octet-stream;
+
+    log_format main '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent '
+                    '"$http_referer" rt=$request_time';
+    access_log /dev/stdout main;
+
+    sendfile on;
+    tcp_nopush on;
+    keepalive_timeout 65;
+    server_tokens off;
+
+    # Uploads are streamed to the application without being spooled here; the application caps
+    # one upload at 2 GiB, so a larger body is refused here with 413.
+    client_max_body_size 2g;
+    client_body_buffer_size 256k;
+    client_body_timeout 600s;
+    client_header_timeout 60s;
+    send_timeout 600s;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_comp_level 5;
+    gzip_vary on;
+    gzip_types text/plain text/css application/json application/javascript text/xml application/xml
+               image/svg+xml;
+
+    resolver ${TL_DNS_RESOLVER} valid=10s ipv6=off;
+
+    server {
+        listen 80;
+        server_name _;
+        root /usr/share/nginx/html;
+        index index.html;
+        # Redirects are relative: the public port is whatever the host publishes (or a TLS
+        # layer in front), never this container's own listen port.
+        absolute_redirect off;
+
+        add_header X-Content-Type-Options nosniff always;
+        add_header Referrer-Policy same-origin always;
+
+        # Legacy /react/* deep links: 302 to the same path without the prefix, query kept.
+        location = /react { return 302 /$is_args$args; }
+        location /react/ { rewrite ^/react/(.*)$ /$1 redirect; }
+
+        # Internal import endpoints live on the application only and are never proxied.
+        location /internal { return 404; }
+
+        location /api/ {
+            set $tracelens_app http://app:8081;
+            proxy_pass $tracelens_app;
+            proxy_http_version 1.1;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+
+            # Streams (SSE) must reach the browser as they are produced; request bodies must not
+            # be spooled so a multi-gigabyte upload never occupies disk or memory here.
+            proxy_buffering off;
+            proxy_cache off;
+            proxy_request_buffering off;
+            proxy_connect_timeout 10s;
+            proxy_send_timeout 600s;
+            proxy_read_timeout 3600s;
+
+            proxy_hide_header Cache-Control;
+            add_header Cache-Control "no-store" always;
+        }
+
+        # Content-hashed bundles are immutable; everything else stays always-fresh.
+        # (The braces of the quantifier make quoting mandatory.)
+        location ~* "\.[0-9a-f]{8,}\.((async|chunk)\.)?(js|css|woff2?|ttf|eot|svg|png|jpe?g|webp|gif)$" {
+            try_files $uri =404;
+            add_header Cache-Control "public, max-age=31536000, immutable";
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy same-origin always;
+            access_log off;
+        }
+
+        # Single-page application: extension-less paths fall back to the entry page, a missing
+        # asset with an extension stays a 404 instead of returning HTML.
+        location / {
+            try_files $uri $uri/ @spa;
+            add_header Cache-Control "no-store";
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy same-origin always;
+        }
+
+        location @spa {
+            if ($uri ~* "\.[A-Za-z0-9]{1,8}$") { return 404; }
+            try_files /index.html =404;
+            add_header Cache-Control "no-store";
+            add_header X-Content-Type-Options nosniff always;
+            add_header Referrer-Policy same-origin always;
+        }
+    }
+}

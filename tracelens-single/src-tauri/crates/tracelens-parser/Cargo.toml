@@ -1,0 +1,15 @@
+[package]
+name = "tracelens-parser"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+tracelens-core = { path = "../tracelens-core" }
+
+[dev-dependencies]
+tempfile = "3"
+zip = { version = "2", default-features = false }

@@ -1,0 +1,19 @@
+# Verification overlay: a controlled OpenAI-compatible SSE fixture inside the compose network,
+# so analysis streams can be exercised without any real model.
+#   docker compose -f docker-compose.yml -f docker-compose.test.yml up -d
+# Never use on a production instance.
+
+services:
+  mock-llm:
+    image: python:3.12-slim
+    command: ["python", "/srv/mock_llm.py"]
+    volumes:
+      - ./tools/mock_llm.py:/srv/mock_llm.py:ro
+    restart: unless-stopped
+
+  app:
+    environment:
+      TL_ANALYSIS_MODEL_URL: http://mock-llm:26785/v1/chat/completions
+      TL_ANALYSIS_MODEL_SECRET: verification-only
+      TL_CUSTOMER_ANALYSIS_MODEL_URL: http://mock-llm:26785/v1/chat/completions
+      TL_CUSTOMER_ANALYSIS_MODEL_SECRET: verification-only
